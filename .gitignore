@@ -1,0 +1,27 @@
+# === Бэкапы и архивы ===
+backups/
+*.zip
+*.bak
+*.bak_*
+reserv*/
+*reserv*/
+
+# === Данные (большие JSON истории/профили) ===
+ETHUSDT_*.json
+fractal_bot_profile_*.json
+*_BT_*.json
+
+# === Локальная конфигурация Qwen (junction .qwen/skills) ===
+.qwen/
+
+# === Node / временные файлы ===
+node_modules/
+_tmp*.js
+*.log
+
+# === Служебные логи переносов ===
+service/move_log_*.txt
+
+# === ОС ===
+Thumbs.db
+Desktop.ini
