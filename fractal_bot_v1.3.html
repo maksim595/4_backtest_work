@@ -5,6 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Фрактальный бот v1.3 | LIVE-график + Мартингейл + Предиктор + Бэктест + PRO-LITE</title>
     <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+    <!-- === v1.3 (п.12.1): полифилл ResizeObserver + devicePixelRatio для file:// на Android (из multi_bot_030) === -->
+    <script>
+    (function(){
+        if (typeof window.ResizeObserver === 'undefined') {
+            window.ResizeObserver = function(callback) {
+                this._callback = callback; this._elements = []; this._interval = null;
+                var self = this;
+                function _notify(target) {
+                    try { self._callback([{ target: target, contentRect: { width: target.clientWidth, height: target.clientHeight, top:0, left:0, bottom: target.clientHeight, right: target.clientWidth } }], self); } catch(err) {}
+                }
+                this.observe = function(el) {
+                    if (!el || self._elements.indexOf(el) !== -1) return;
+                    self._elements.push(el);
+                    setTimeout(function(){ _notify(el); }, 0);
+                    if (self._interval) return;
+                    self._interval = setInterval(function(){
+                        self._elements.forEach(function(e){
+                            if (e._lastW === e.clientWidth && e._lastH === e.clientHeight) return;
+                            e._lastW = e.clientWidth; e._lastH = e.clientHeight; _notify(e);
+                        });
+                    }, 100);
+                };
+                this.unobserve = function(el) { var i = self._elements.indexOf(el); if (i !== -1) self._elements.splice(i, 1); if (self._elements.length === 0 && self._interval) { clearInterval(self._interval); self._interval = null; } };
+                this.disconnect = function() { self._elements = []; if (self._interval) { clearInterval(self._interval); self._interval = null; } };
+            };
+        }
+        if (typeof window.devicePixelRatio === 'undefined' || !window.devicePixelRatio) {
+            try { Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true }); } catch(e) {}
+        }
+    })();
+    </script>
     <style>
         *{margin:0;padding:0;box-sizing:border-box}
         body{background:linear-gradient(135deg,#f0f4fa,#e6edf5 100%);font-family:'Inter',system-ui,sans-serif;padding:20px;color:#1a2634}
@@ -148,9 +179,8 @@
             h1 { font-size: 1.1rem !important; }
             
             #chartContainer { 
-                min-width: 100% !important; 
-                min-height: 250px !important;
-                height: 300px !important;
+                min-width: 0 !important;
+                /* === v1.3 (п.23): высоту контролирует ползунок (inline height/minHeight), НЕ фиксируем !important === */
             }
             .tv-wrapper { margin: 10px 0; border-radius: 16px; overflow: hidden; }
             
@@ -326,13 +356,41 @@
         .big-preset-btn{padding:10px 16px;font-size:0.8rem;min-height:44px}
         .collapse-header{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;user-select:none}
         .chart-big-btn{padding:8px 16px;font-size:0.8rem;min-height:40px}
+        /* === v1.3: закруглённые рамки полей ввода (ML1/ML2, L, TF, Инструмент) === */
+        #manualLevel1,#manualLevel2,#fractalLInput,#instrumentTf,#instrumentInput{
+            border:1px solid #cbd5e1;
+            border-radius:10px;
+            outline:none;
+            background:#fff;
+            transition:border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        #manualLevel1:focus,#manualLevel2:focus,#fractalLInput:focus,#instrumentTf:focus,#instrumentInput:focus{
+            border-color:#6366f1;
+            box-shadow:0 0 0 2px rgba(99,102,241,0.15);
+        }
+        /* === v1.3 (п.15): кнопки под графиком растягиваются равномерно, без «прыжков» вкл/выкл (как 030) === */
+        #chartControlsPanel button{flex:1 1 0;min-width:140px;text-align:center;white-space:nowrap}
+        #levelsPanel button{flex:1 1 0;min-width:150px;text-align:center;white-space:nowrap}
+        #pasteLevelBtn{min-width:140px}
+        /* === v1.3 (п.15): скруглённые рамки ML1/ML2/L + центрирование значений (как 030) === */
+        #manualLevel1,#manualLevel2,#fractalLInput{border-radius:12px;text-align:center}
+        @media (max-width:768px){
+            #chartControlsPanel button{min-width:120px}
+            #levelsPanel button{min-width:120px}
+        }
         #chartHeightRange{width:140px!important;height:28px}
         @media (max-width: 768px){
             .profile-big-btn{padding:10px 14px!important;font-size:0.75rem!important;min-height:44px;flex:1 1 auto}
             .big-preset-btn{padding:10px 12px!important;font-size:0.72rem!important;min-height:44px;flex:1 1 40%}
             .chart-big-btn{padding:8px 14px!important;font-size:0.75rem!important;min-height:44px}
             #chartHeightRange{width:140px!important;height:36px!important}
+            #chartContainer{min-width:0!important}
+            #instrumentInput{width:120px!important;font-size:0.9rem!important;min-height:44px!important}
+            #instrumentTf{width:96px!important;font-size:0.9rem!important;min-height:44px!important}
+            #changeInstrumentBtn{min-height:44px!important;font-size:0.9rem!important}
             #fractalLInput{width:50px!important;font-size:0.8rem!important;padding:6px 4px!important}
+            #levelsPanel .setting-item{flex:1 1 auto}
+            #levelsPanel input[type="number"]{flex:1;width:auto!important;min-width:80px}
             .bt-controls button.chart-big-btn,
             .deposit-row button.chart-big-btn{padding:8px 14px!important;font-size:0.75rem!important;min-height:44px}
         }
@@ -391,8 +449,8 @@
             <button id="loadProfileBtn" class="profile-big-btn">📂 Загрузить</button>
             <div class="profile-item">
                 <label>🔧 Инструмент:</label>
-                <input type="text" id="instrumentInput" value="ETHUSDT" style="width:90px">
-                <select id="instrumentTf" style="width:80px;font-size:0.7rem;padding:4px 6px">
+                <input type="text" id="instrumentInput" value="ETHUSDT" style="width:110px;font-size:0.85rem;padding:6px 8px;min-height:40px">
+                <select id="instrumentTf" style="width:92px;font-size:0.85rem;padding:6px 8px;min-height:40px">
                     <option value="1m">1м</option>
                     <option value="3m">3м</option>
                     <option value="5m">5м</option>
@@ -408,7 +466,7 @@
                     <option value="1w">1н</option>
                     <option value="1M">1M</option>
                 </select>
-                <button id="changeInstrumentBtn" class="primary" style="padding:6px 12px;font-size:0.7rem">OK</button>
+                <button id="changeInstrumentBtn" class="primary chart-big-btn" style="padding:8px 16px;font-size:0.85rem">OK</button>
             </div>
             <div class="profile-item" style="border-color:#22c55e;background:#f0fdf4">
                 <label>📡 LIVE-график:</label>
@@ -1021,44 +1079,41 @@
     </div>
 
     <!-- ПАНЕЛЬ УПРАВЛЕНИЯ ИНДИКАТОРАМИ -->
-    <div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0;padding:8px 12px;background:#f8fafd;border-radius:12px;border:1px solid #e2e8f0;align-items:center">
-        <label class="setting-item" style="border:none;background:transparent;padding:2px 6px">
-            <input type="checkbox" id="showVolume" checked> 📊 Объём
-        </label>
-        <label class="setting-item" style="border:none;background:transparent;padding:2px 6px">
-            <input type="checkbox" id="showAO" checked> 📈 AO
-        </label>
-        <label class="setting-item" style="border:none;background:transparent;padding:2px 6px">
-            <input type="checkbox" id="showFractals" checked> 🔺 Фракталы
-        </label>
-        <label class="setting-item" style="border-color:#f59e0b;background:#fef3c7;padding:4px 10px">
-            🔺 Фрактал L:
-            <input type="number" id="fractalLInput" value="5" min="1" max="5" style="width:40px;margin:0 5px">
-            <button id="applyFractalBtn" class="primary chart-big-btn" style="padding:4px 10px;font-size:0.7rem">Применить</button>
-        </label>
+    <!-- === v1.3 (п.13): ПАНЕЛЬ КОНТРОЛОВ ГРАФИКА (мобильные кнопки, слева направо) === -->
+    <div id="chartControlsPanel" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;padding:10px 12px;background:#f8fafd;border-radius:12px;border:1px solid #e2e8f0;align-items:center">
         <label class="setting-item" style="border-color:#4caf50;background:#e8f5e9;padding:4px 10px">
             📐 Высота:
-            <input type="range" id="chartHeightRange" value="600" min="200" max="800" step="50" style="width:100px">
+            <input type="range" id="chartHeightRange" value="600" min="200" max="800" step="50" style="width:110px">
             <span id="chartHeightValue" style="font-size:0.75rem;font-weight:700;min-width:40px">600px</span>
         </label>
+        <button id="applyFractalBtn" class="chart-big-btn" style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-weight:700;cursor:pointer">🔺 Фрактал: Вкл</button>
+        <label class="setting-item" style="border-color:#f59e0b;background:#fff;padding:4px 10px">
+            L:
+            <input type="number" id="fractalLInput" value="5" min="1" max="5" style="width:50px;margin:0 5px;font-size:0.85rem;min-height:40px">
+        </label>
+        <button id="toggleAOBtn" class="chart-big-btn" style="background:#dbeafe;border:1px solid #3b82f6;color:#1e40af;font-weight:700;cursor:pointer">📈 AO: Вкл</button>
+        <button id="clearChartBtn" class="chart-big-btn" style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-weight:700;cursor:pointer">🧹 Очистить</button>
+        <button id="refreshChartBtn" class="primary chart-big-btn" title="Масштабирование по осям X и Y">🔍 Обновить</button>
+        <button id="toggleVolumeBtn" class="chart-big-btn" style="background:#dcfce7;border:1px solid #22c55e;color:#166534;font-weight:700;cursor:pointer">📊 Объём: Вкл</button>
+        <!-- скрытые держатели состояния (логика .checked сохранена) -->
+        <input type="checkbox" id="showVolume" checked style="display:none">
+        <input type="checkbox" id="showAO" checked style="display:none">
+        <input type="checkbox" id="showFractals" checked style="display:none">
     </div>
 
-    <!-- === v1.3 (п.5): ПАНЕЛЬ УРОВНЕЙ ПОД ГРАФИКОМ === -->
-    <div id="levelsPanel" style="display:flex;flex-wrap:wrap;gap:10px;margin:12px 0;padding:10px 12px;background:#f0fdf4;border-radius:12px;border:1px solid #22c55e;align-items:center">
+    <!-- === v1.3 (п.13): БЛОК MANUAL LEVEL (мобильный, по образцу 030) === -->
+    <div id="levelsPanel" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;padding:10px 12px;background:#f0fdf4;border-radius:12px;border:1px solid #22c55e;align-items:center">
         <label class="setting-item" style="border-color:#22c55e;background:#fff;padding:4px 10px">
-            Manual Level 1:
-            <input type="number" id="manualLevel1" value="0" min="0" step="0.01" style="width:90px;margin:0 5px;font-size:0.8rem">
+            ML 1
+            <input type="number" id="manualLevel1" value="0" min="0" step="0.01" style="width:80px;margin:0 5px;font-size:0.85rem;min-height:40px">
         </label>
         <label class="setting-item" style="border-color:#22c55e;background:#fff;padding:4px 10px">
-            Manual Level 2:
-            <input type="number" id="manualLevel2" value="0" min="0" step="0.01" style="width:90px;margin:0 5px;font-size:0.8rem">
+            ML 2
+            <input type="number" id="manualLevel2" value="0" min="0" step="0.01" style="width:80px;margin:0 5px;font-size:0.85rem;min-height:40px">
         </label>
-        <button id="pasteLevelBtn" class="primary chart-big-btn" title="Вставить скопированную с ценовой шкалы цену в последнее активное поле Manual Level">📥 Вставить с графика</button>
-        <button id="clearChartBtn" class="chart-big-btn" style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-weight:700;cursor:pointer">🧹 Очистить график</button>
-        <button id="refreshChartBtn" class="primary chart-big-btn" title="Масштабирование по осям X и Y">🔍 Обновить график</button>
+        <button id="pasteLevelBtn" class="primary chart-big-btn" title="Вставить скопированную с ценовой шкалы цену в последнее активное поле Manual Level">📥 Вставить</button>
         <button id="pinLevelsBtn" class="primary chart-big-btn">📌 Закрепить каналы</button>
         <button id="unpinLevelsBtn" class="chart-big-btn" style="background:#fee2e2;border:1px solid #fecaca;color:#b91c1c;font-weight:700;cursor:pointer">🗑 Сброс закреплённых</button>
-        <span id="axisPickToast" style="font-size:0.7rem;color:#166534;font-weight:600"></span>
     </div>
 
     <!-- ДУБЛИРУЮЩАЯ ПАНЕЛЬ УПРАВЛЕНИЯ (под графиком) -->
@@ -3139,6 +3194,16 @@
         // status: 'pending' → 'triggered' | 'expired' | 'skipped' | 'cancelled'.
         pendingOrders: []
     };
+
+    // === v1.3 FIX: ранняя инициализация оверлеев (drawProLevels/drawPredictorLevels вызываются до модуля п.5) ===
+    S.manualLevels = { l1:null, l2:null };
+    S.manualLevelValues = { l1:0, l2:0 };
+    S.pinnedOverlays = [];
+    S.predictorLines = [];
+    S.proLines = [];
+    S.fractalLines = [];
+    S._axisPick = null;
+    S._lastManualFocus = 'l1';
 
     // OPT-2: кэш цветов логов
     var _logColors = {
@@ -7206,7 +7271,8 @@
         if(S.liveRefreshInterval) clearInterval(S.liveRefreshInterval);
 
         var tf = $('instrumentTf')?.value || '1m';
-        var period = S.liveRefreshMap[tf] || 30000;
+        // === v1.3 (п.25): цена обновляется не реже 15 сек на ЛЮБОМ ТФ (cap интервала) ===
+        var period = Math.min(S.liveRefreshMap[tf] || 15000, 15000);
         S.liveRefreshMs = period;
 
         addLog('🔄 Realtime-опрос Binance: ' + tf + ' → каждые ' + (period/1000) + ' сек', 'info');
@@ -8486,7 +8552,7 @@
         container.style.width = '100%';
         var initialHeight = parseInt($('chartHeightRange')?.value) || 600;
         container.style.height = initialHeight + 'px';
-        container.style.minWidth = '600px';
+        container.style.minWidth = (window.innerWidth <= 768) ? '0' : '600px';   // === v1.3 (п.12.3): на мобильном без min-width:600px ===
         container.style.display = 'block';
         container.style.clear = 'both';
         container.style.position = 'relative';
@@ -8560,14 +8626,9 @@
             var entry = entries[0];
             if(entry && entry.contentRect){
                 var w = entry.contentRect.width;
-                var totalH = parseInt($('chartHeightRange')?.value) || 600;
-                var showAO = $('showAO')?.checked !== false;
-                var mainH = showAO ? Math.max(150, Math.round(totalH * 0.7)) : totalH;
-                var indicatorH = showAO ? Math.max(60, totalH - mainH) : 0;
-                S.chart.applyOptions({ width: w, height: mainH });
-                if(S.indicatorChart){
-                    S.indicatorChart.applyOptions({ width: w, height: indicatorH });
-                }
+                // === v1.3 (п.12.2): RO меняет ТОЛЬКО ширину; высота — через updateChartLayout/ползунок (без гонки) ===
+                S.chart.applyOptions({ width: w });
+                if(S.indicatorChart){ S.indicatorChart.applyOptions({ width: w }); }
             }
         });
         resizeObserver.observe(container);
@@ -8587,6 +8648,8 @@
         
         container.style.height = mainHeight + 'px';
         container.style.minHeight = mainHeight + 'px';   // ★ v1.2 FIX: синхронизация minHeight
+        // === v1.3 FIX: RO теперь только по ширине — синхронизируем высоту графика при init ===
+        if(S.chart) S.chart.applyOptions({ height: mainHeight, width: container.clientWidth || 800 });
         indicatorContainer.style.cssText = 'width:100%;height:' + indicatorHeight + 'px;display:' + (showAO ? 'block' : 'none') + ';margin-top:0;min-height:' + (showAO ? '60px' : '0px');
         container.parentNode.insertBefore(indicatorContainer, container.nextSibling);
         
@@ -8854,11 +8917,14 @@
             }
         }
         if(S.chart) {
+            // === v1.3 (п.18): явный resize — на мобильном applyOptions(height) может не менять окно ===
             S.chart.applyOptions({ height: mainHeight, width: width });
+            if(S.chart.resize) S.chart.resize(width, mainHeight);
             S.chart.timeScale().fitContent();
         }
         if(S.indicatorChart && showAO) {
             S.indicatorChart.applyOptions({ height: indicatorHeight, width: width });
+            if(S.indicatorChart.resize) S.indicatorChart.resize(width, indicatorHeight);
             S.indicatorChart.timeScale().fitContent();
         }
         if(S.chart && S.indicatorChart && showAO) {
@@ -8869,13 +8935,14 @@
         }
         if(forceRefresh) {
             setTimeout(function() {
-                if(S.chart) { S.chart.applyOptions({ height: mainHeight, width: width }); S.chart.timeScale().fitContent(); }
-                if(S.indicatorChart && showAO) { S.indicatorChart.applyOptions({ height: indicatorHeight, width: width }); S.indicatorChart.timeScale().fitContent(); }
+                if(S.chart) { S.chart.applyOptions({ height: mainHeight, width: width }); if(S.chart.resize) S.chart.resize(width, mainHeight); S.chart.timeScale().fitContent(); }
+                if(S.indicatorChart && showAO) { S.indicatorChart.applyOptions({ height: indicatorHeight, width: width }); if(S.indicatorChart.resize) S.indicatorChart.resize(width, indicatorHeight); S.indicatorChart.timeScale().fitContent(); }
             }, 50);
         }
     }
 
     function renderUI() {
+        if(typeof updateToggleButtons === 'function') updateToggleButtons();   // === v1.3 (п.13): синхронизация подписей тумблеров ===
         // === ОСНОВНАЯ ПАНЕЛЬ СТАТИСТИКИ ===
         var balanceEl = $('balanceDisplay');
         if(balanceEl) balanceEl.textContent = usd(S.balance);
@@ -8976,7 +9043,7 @@
         
         // Мульти
         var mmEl = $('multiModeStatus');
-        if(mmEl) mmEl.textContent = S.multiMode !== 'off' ? S.multiMode.toUpperCase() : 'OFF';
+        if(mmEl) mmEl.textContent = (S.multiMode && S.multiMode !== 'off') ? S.multiMode.toUpperCase() : 'OFF';
         
         // Множитель
         var multEl = $('multiplierStatus');
@@ -9201,7 +9268,7 @@
         $('statusSameRisk').textContent = '⚪ sameSideRisk: ' + (S.flags.sameSideRisk ? '🟢 ВКЛ' : '⚪ ВЫКЛ');
         $('statusResetSeries').textContent = '⚪ resetLossSeries: ' + (S.flags.resetLossSeries ? '🟢 ВКЛ' : '⚪ ВЫКЛ');
         $('statusExcludeOnly').textContent = '⚪ excludeOnlyOpposite: ' + (S.flags.excludeOnlyOpposite ? '🟢 ВКЛ' : '⚪ ВЫКЛ');
-        $('statusMultiMode').textContent = '⚡ мульти: ' + (S.multiMode !== 'off' ? '🟢 ' + S.multiMode.toUpperCase() : '⚪ OFF');
+        $('statusMultiMode').textContent = '⚡ мульти: ' + ((S.multiMode && S.multiMode !== 'off') ? '🟢 ' + S.multiMode.toUpperCase() : '⚪ OFF');
         
         // === АДАПТИВНЫЙ SL (ОБНОВЛЁННЫЙ СТАТУС) ===
         var adaptiveStatusEl = $('adaptiveStatus');
@@ -9447,33 +9514,44 @@
             if(S.candleSeries){
                 try { S.candleSeries.setMarkers([]); } catch(e) {}
             }
+            if(typeof clearFractalLines === 'function') clearFractalLines();   // === v1.3 (п.17): убрать F-маркеры уровней ===
             addLog('🔺 Фракталы: ВЫКЛ', 'info');
         }
     });
 
-    // === ФРАКТАЛ L ДЛЯ ГРАФИКА ===
-    $('applyFractalBtn').addEventListener('click', function(){
-        var fractalL = parseInt($('fractalLInput').value) || 2;
-        if(fractalL < 1) fractalL = 1;
-        if(fractalL > 5) fractalL = 5;
-        $('fractalLInput').value = fractalL;
-        S.currentFractalL = fractalL;
+    // === v1.3 (п.13): ТУМБЛЕРЫ ИНДИКАТОРОВ (кнопки управляют скрытыми чекбоксами) ===
+    function updateToggleButtons(){
+        var vb=$('toggleVolumeBtn'); if(vb && $('showVolume')) vb.textContent = $('showVolume').checked ? '📊 Объём: Вкл' : '📊 Объём: Выкл';
+        var ab=$('toggleAOBtn'); if(ab && $('showAO')) ab.textContent = $('showAO').checked ? '📈 AO: Вкл' : '📈 AO: Выкл';
+        var fb=$('applyFractalBtn'); if(fb && $('showFractals')) fb.textContent = $('showFractals').checked ? '🔺 Фрактал: Вкл' : '🔺 Фрактал: Выкл';
+    }
+    function bindIndicatorToggle(btnId, checkboxId){
+        var btn=$(btnId), cb=$(checkboxId);
+        if(!btn || !cb) return;
+        btn.addEventListener('click', function(){
+            cb.checked = !cb.checked;
+            cb.dispatchEvent(new Event('change'));
+            updateToggleButtons();
+        });
+    }
+    bindIndicatorToggle('toggleVolumeBtn','showVolume');
+    bindIndicatorToggle('toggleAOBtn','showAO');
+    bindIndicatorToggle('applyFractalBtn','showFractals');
 
-        var bars = [];
-        if(S.bars && S.bars.length > 0) bars = S.bars;
-        else if(S.bt && S.bt.fullData && S.bt.fullData.length > 0) bars = S.bt.fullData;
-        else if(S.bt && S.bt.data && S.bt.data.length > 0) bars = S.bt.data;
-        else if(S.bt && S.bt.liveData && S.bt.liveData.length > 0) bars = S.bt.liveData;
-
-        if(bars.length === 0){
-            addLog('⚠️ Нет данных для отображения фракталов', 'warning');
-            return;
+    // === v1.3 (п.13): ФРАКТАЛ L — немедленное применение при смене значения 1-5 ===
+    $('fractalLInput').addEventListener('change', function(){
+        var L = parseInt(this.value) || 2;
+        if(L < 1) L = 1; if(L > 5) L = 5;
+        this.value = L;
+        S.currentFractalL = L;
+        var bars = (S.bars && S.bars.length) ? S.bars : ((S.bt && S.bt.fullData && S.bt.fullData.length) ? S.bt.fullData : []);
+        if($('showFractals') && $('showFractals').checked && bars.length){
+            updateFractalsOnChart(bars);
+            if(S.chart) S.chart.timeScale().fitContent();
         }
-
-        updateFractalsOnChart(bars);
-        if(S.chart) S.chart.timeScale().fitContent();
-        addLog('🔺 Фрактал L (график): ' + fractalL, 'info');
+        addLog('🔺 Фрактал L (график): ' + L, 'info');
     });
+    updateToggleButtons();
 
     // === ВЫСОТА ГРАФИКА ===
     $('chartHeightRange').addEventListener('input', function(){
@@ -12790,6 +12868,9 @@
         var body = $('proPanelBody');
         if (!wrapper || !body) return;
 
+        // === v1.3 (п.14.4): метки уровней PRO на графике (при активном сценарии) ===
+        if (typeof drawProLevels === 'function') drawProLevels(S.proAnalysis ? S.proAnalysis.verdict : null);
+
         if (!S.proAnalysis || !S.proAnalysis.enabled) {
             wrapper.style.display = 'none';
             return;
@@ -12831,10 +12912,16 @@
 
         // ─── Badge: partial ───
         var partialBadge = $('proPartialBadge');
-        if (partialBadge && v) {
-            partialBadge.textContent = v.partial ? 'beta' : 'v1.2';
-            partialBadge.style.background = v.partial ? '#fef3c7' : '#d1fae5';
-            partialBadge.style.color = v.partial ? '#92400e' : '#065f46';
+        if (partialBadge) {
+            // === v1.3 (п.17): бейдж только при partial (beta); при полном вердикте скрыт ===
+            if (v && v.partial) {
+                partialBadge.textContent = 'beta';
+                partialBadge.style.background = '#fef3c7';
+                partialBadge.style.color = '#92400e';
+                partialBadge.style.display = 'inline-block';
+            } else {
+                partialBadge.style.display = 'none';
+            }
         }
 
         // ─── Badge: override ───
@@ -13421,15 +13508,16 @@
         var cur = r.currentPrice, entry = r.entryZone;
         var arrow = entry > cur ? '↗' : (entry < cur ? '↘' : '→');
         var arrowColor = entry > cur ? '#166534' : '#991b1b';
-        var tpPct = r.tpPercent ? '('+r.tpPercent+'%)' : '';
-        var slPct = r.slPercent ? '('+r.slPercent+'%)' : '';
+        var tpPct = r.tpPercent ? ' ( '+r.tpPercent+'% )' : '';
+        var slPct = r.slPercent ? ' ( '+r.slPercent+'% )' : '';
+        var lbl = 'font-size:0.8rem';
         return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:center">'+
             '<span style="font-size:1.15rem;font-weight:400;color:#1a2634" title="Текущая цена">'+cur.toFixed(2)+'</span>'+
-            '<span style="font-weight:700">'+r.tradeHint+' → <span style="color:'+actionColor+'">'+r.recommendedAction+'</span></span>'+
-            '<span style="font-size:1.2rem;font-weight:800;color:'+arrowColor+'" title="Направление к цене пробоя">'+arrow+'</span>'+
-            '<span style="font-size:0.7rem">Пробой: <span style="font-size:1.05rem;font-weight:400;color:#1a2634">'+entry.toFixed(2)+'</span></span>'+
-            '<span style="font-size:0.7rem">| ТП: <span style="color:#166534;font-weight:700">'+r.tpZone.toFixed(2)+tpPct+'</span></span>'+
-            '<span style="font-size:0.7rem">| SL: <span style="color:#991b1b;font-weight:700">'+r.slZone.toFixed(2)+slPct+'</span></span>'+
+            '<span style="'+lbl+';font-weight:700">'+r.tradeHint+' → <span style="color:'+actionColor+'">'+r.recommendedAction+'</span></span>'+
+            '<span style="font-size:1.1rem;font-weight:800;color:'+arrowColor+'" title="Направление к цене входа">'+arrow+'</span>'+
+            '<span style="'+lbl+'">Вход: <span style="font-size:1.15rem;font-weight:400;color:#1a2634">'+entry.toFixed(2)+'</span></span>'+
+            '<span style="'+lbl+'">| ТП: <span style="color:#166534;font-weight:700">'+r.tpZone.toFixed(2)+'</span>'+tpPct+'</span>'+
+            '<span style="'+lbl+'">| SL: <span style="color:#991b1b;font-weight:700">'+r.slZone.toFixed(2)+'</span>'+slPct+'</span>'+
             '</div>';
     }
 
@@ -13438,6 +13526,7 @@
     S.manualLevelValues = { l1:0, l2:0 };
     S.pinnedOverlays = [];
     S.predictorLines = [];
+    S.proLines = [];
     S.fractalLines = [];
     S._axisPick = null;
     S._lastManualFocus = 'l1';
@@ -13459,17 +13548,36 @@
         S.predictorLines.forEach(removeOverlayLine); S.predictorLines = [];
         if(!r || !r.entryZone || !r.tpZone || !r.slZone) return;
         var mk = function(price,color,title){ return S.candleSeries.createPriceLine({ price:price, color:color, lineWidth:1, lineStyle:2, axisLabelVisible:true, title:title }); };
-        S.predictorLines.push(mk(r.entryZone,'#f59e0b','Пробой'));
-        S.predictorLines.push(mk(r.tpZone,'#166534','ТП'));
+        S.predictorLines.push(mk(r.entryZone,'#f59e0b','Entry'));
+        S.predictorLines.push(mk(r.tpZone,'#166534','TP'));
         S.predictorLines.push(mk(r.slZone,'#991b1b','SL'));
+    }
+
+    // === v1.3 (п.14.4): метки уровней PRO на графике (при активном сценарии) ===
+    function drawProLevels(verdict){
+        if(!S.chartReady || !S.candleSeries) return;
+        S.proLines.forEach(removeOverlayLine); S.proLines = [];
+        if(!S.proAnalysis || !S.proAnalysis.enabled || !verdict) return;
+        // === v1.3 (п.20): то же условие, что R/R-блок (наличие rrData), БЕЗ гейта direction/confidence ===
+        var rr = verdict.rrData;
+        if(!rr || rr.entryZone == null || rr.tpZone == null || rr.slZone == null) return;
+        var mk = function(price,color,title){ return S.candleSeries.createPriceLine({ price:price, color:color, lineWidth:1, lineStyle:2, axisLabelVisible:true, title:title }); };
+        S.proLines.push(mk(rr.entryZone,'#6366f1','Entry'));
+        S.proLines.push(mk(rr.tpZone,'#166534','TP'));
+        S.proLines.push(mk(rr.slZone,'#991b1b','SL'));
+        var nowPL = Date.now();
+        if(!S._lastProLinesLog || (nowPL - S._lastProLinesLog > 15000)){
+            S._lastProLinesLog = nowPL;
+            addLog('🎯 PRO-линии на графике: Entry ' + rr.entryZone.toFixed(2) + ' | TP ' + rr.tpZone.toFixed(2) + ' | SL ' + rr.slZone.toFixed(2), 'info');
+        }
     }
 
     function drawFractalLevels(fractals){
         if(!S.chartReady || !S.candleSeries) return;
         S.fractalLines.forEach(removeOverlayLine); S.fractalLines = [];
         if(!fractals) return;
-        if(fractals.up && fractals.up.length){ var u=fractals.up[fractals.up.length-1]; S.fractalLines.push(S.candleSeries.createPriceLine({ price:u.value, color:'#2962FF', lineWidth:1, lineStyle:1, axisLabelVisible:true, title:'Ф ▲' })); }
-        if(fractals.down && fractals.down.length){ var d=fractals.down[fractals.down.length-1]; S.fractalLines.push(S.candleSeries.createPriceLine({ price:d.value, color:'#ef5350', lineWidth:1, lineStyle:1, axisLabelVisible:true, title:'Ф ▼' })); }
+        if(fractals.up && fractals.up.length){ var u=fractals.up[fractals.up.length-1]; S.fractalLines.push(S.candleSeries.createPriceLine({ price:u.value, color:'#2962FF', lineWidth:1, lineStyle:1, axisLabelVisible:true, title:'F ▲' })); }
+        if(fractals.down && fractals.down.length){ var d=fractals.down[fractals.down.length-1]; S.fractalLines.push(S.candleSeries.createPriceLine({ price:d.value, color:'#ef5350', lineWidth:1, lineStyle:1, axisLabelVisible:true, title:'F ▼' })); }
     }
     function clearFractalLines(){ S.fractalLines.forEach(removeOverlayLine); S.fractalLines = []; }
 
@@ -13494,12 +13602,49 @@
         addLog('🧹 График очищен от уровней (закреплённые сохранены)', 'info');
     }
     function refreshChartView(){
-        if(S.chart) S.chart.timeScale().fitContent();
-        setTimeout(function(){ if(S.chart) S.chart.priceScale('right').applyOptions({ autoScale:true }); }, 300);
+        // === v1.3 (п.18): корректный автомасштаб на мобильном — layout + autoScale сразу и отложенно ===
+        if(typeof updateChartLayout === 'function') updateChartLayout(true);
+        if(S.chart){ S.chart.timeScale().fitContent(); S.chart.priceScale('right').applyOptions({ autoScale:true }); }
+        setTimeout(function(){ if(S.chart){ S.chart.timeScale().fitContent(); S.chart.priceScale('right').applyOptions({ autoScale:true }); } }, 300);
         addLog('🔍 График обновлён (масштаб X/Y)', 'info');
     }
 
     // --- 5.2: копирование цены с ценовой шкалы + вставка ---
+    // === v1.3 (п.16): плавающий toast копирования цены (как 030) — не двигает кнопки ===
+    function showAxisToast(text){
+        var old = document.getElementById('axisPickToastFloat');
+        if(old && old.parentNode) old.parentNode.removeChild(old);
+        var d = document.createElement('div');
+        d.id = 'axisPickToastFloat';
+        d.style.cssText = 'position:fixed;z-index:9999;background:#0f2b3d;color:#fff;padding:8px 14px;border-radius:12px;font-size:0.78rem;box-shadow:0 2px 10px rgba(0,0,0,.25);max-width:80vw';
+        var cont = document.getElementById('chartContainer');
+        if(cont && cont.getBoundingClientRect){
+            var r = cont.getBoundingClientRect();
+            d.style.left = Math.max(8, (r.right || 320) - 300) + 'px';
+            d.style.top = ((r.top || 0) + 8) + 'px';
+        } else { d.style.right = '12px'; d.style.top = '12px'; }
+        d.textContent = text;
+        document.body.appendChild(d);
+        setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); }, 3000);
+    }
+
+    // === v1.3 (п.24): кандидаты точных цен — все линии (как 030 _axisLabelHits) ===
+    function axisLabelHits(){
+        var hits = [];
+        if(!S.chart || !S.candleSeries) return hits;
+        var add = function(price, label){
+            if(price == null || !isFinite(price)) return;
+            try{ var yy = S.candleSeries.priceToCoordinate(price); if(yy != null) hits.push({ y:yy, price:price, label:label }); }catch(e){}
+        };
+        if(S.bars && S.bars.length) add(S.bars[S.bars.length-1].c, 'Цена');
+        if(S.manualLevelValues){ if(S.manualLevelValues.l1 > 0) add(S.manualLevelValues.l1, 'ML1'); if(S.manualLevelValues.l2 > 0) add(S.manualLevelValues.l2, 'ML2'); }
+        var collect = function(arr){ (arr||[]).forEach(function(ref){ try{ var o = ref && ref.options ? ref.options() : null; if(o) add(o.price, o.title || 'линия'); }catch(e){} }); };
+        collect(S.predictorLines); collect(S.proLines); collect(S.fractalLines);
+        (S.pinnedOverlays||[]).forEach(function(p){ collect([p.ref]); });
+        if(S.manualLevels) collect([S.manualLevels.l1, S.manualLevels.l2]);
+        return hits;
+    }
+
     function initAxisPick(){
         var cont = $('chartContainer'); if(!cont) return;
         cont.addEventListener('click', function(ev){
@@ -13507,21 +13652,19 @@
             var rect = cont.getBoundingClientRect();
             var x = ev.clientX - rect.left, y = ev.clientY - rect.top;
             if(x < rect.width - 80) return; // только правая ценовая шкала
-            var price = null, exact = false;
+            var price = null, exact = false, label = 'шкала';
             try{
-                if(S.bars && S.bars.length){
-                    var lastClose = S.bars[S.bars.length-1].c;
-                    var yc = S.candleSeries.priceToCoordinate(lastClose);
-                    if(yc !== null && Math.abs(yc - y) <= 12){ price = lastClose; exact = true; }
-                }
-                if(price === null) price = S.candleSeries.coordinateToPrice(y);
+                // === v1.3 (п.24): ближайшая линия в пределах 12px → точная цена (как 030) ===
+                var hits = axisLabelHits(), best = null;
+                for(var i=0;i<hits.length;i++){ var d = Math.abs(hits[i].y - y); if(d <= 12 && (!best || d < best.d)) best = { d:d, hit:hits[i] }; }
+                if(best){ price = best.hit.price; exact = true; label = best.hit.label; }
+                else { price = S.candleSeries.coordinateToPrice(y); }
             }catch(e){ price = null; }
             if(price === null || !isFinite(price)) return;
             price = Math.round(price * 100) / 100;
-            S._axisPick = { price:price, exact:exact, at:Date.now() };
+            S._axisPick = { price:price, exact:exact, label:label, at:Date.now() };
             try{ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(String(price)).catch(function(){}); }catch(e){}
-            var toast = $('axisPickToast');
-            if(toast){ toast.textContent = '📋 Цена ' + price.toFixed(2) + ' скопирована' + (exact ? ' (точно)' : ''); setTimeout(function(){ if(toast) toast.textContent=''; }, 2500); }
+            showAxisToast('📋 ' + price.toFixed(2) + (exact ? ' (' + label + ', точно)' : ' (≈ по координате)'));
         });
     }
     function pasteToManualLevel(){
@@ -13707,8 +13850,9 @@
         if(!st || !st.settings) return;
         isApplyingPreset=true; isApplyingPredictorPreset=true;
         var s=st.settings;
-        S.fractalL=s.fractalL; S.userBackstep=s.userBackstep; S.noCandleCheck=s.noCandleCheck; S.invertSignal=s.invertSignal;
-        S.holdBars=s.holdBars; S.multiMode=s.multiMode; S.multiplier=s.multiplier; S.steps=s.steps; S.currentStepLevel=s.currentStepLevel||1;
+        // === v1.3 (п.22): дефолты отсутствующим полям — restore не обрывается на неполном state ===
+        S.fractalL=s.fractalL||5; S.userBackstep=(s.userBackstep!=null?s.userBackstep:2); S.noCandleCheck=!!s.noCandleCheck; S.invertSignal=!!s.invertSignal;
+        S.holdBars=s.holdBars; S.multiMode=s.multiMode||'off'; S.multiplier=s.multiplier||1.5; S.steps=s.steps||2; S.currentStepLevel=s.currentStepLevel||1;
         S.activeStrategy=s.activeStrategy||'with_fix'; S.instrument=normalizeInstrument(s.instrument||'ETHUSDT'); S.predictorMode=s.predictorMode||'with_fractal';
         currentStrategyPreset=s.currentStrategyPreset||'пользовательский'; currentPresetName=s.currentPresetName||'пользовательский';
         if(st.risk) S.risk=st.risk; if(st.tp) S.tp=st.tp; if(st.sl) S.sl=st.sl; if(st.flags) S.flags=st.flags;
@@ -13742,6 +13886,13 @@
         if(typeof syncProOverrideCheckbox==='function') syncProOverrideCheckbox();
         if(typeof updateProSourcesStatusUI==='function') updateProSourcesStatusUI();
         if(typeof drawManualLevels==='function') drawManualLevels();
+        // === v1.3 (п.17): синхронизация графика с восстановленным состоянием (AO-область, объём, фракталы) ===
+        if(typeof updateChartLayout==='function') updateChartLayout(true);
+        if(S.volumeMainSeries && $('showVolume')) S.volumeMainSeries.applyOptions({ visible: $('showVolume').checked });
+        if($('showFractals') && !$('showFractals').checked){
+            if(typeof clearFractalLines==='function') clearFractalLines();
+            if(S.candleSeries){ try{ S.candleSeries.setMarkers([]); }catch(e){} }
+        }
         if(st.pinnedPrices && st.pinnedPrices.length && S.candleSeries){ st.pinnedPrices.forEach(function(pp){ try{ var ref=S.candleSeries.createPriceLine({price:pp.price,color:pp.color||'#607d8b',lineWidth:2,lineStyle:0,axisLabelVisible:true,title:pp.title||'📌'}); S.pinnedOverlays.push({ref:ref}); }catch(e){} }); }
     }
 
